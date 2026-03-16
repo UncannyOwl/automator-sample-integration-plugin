@@ -1,44 +1,55 @@
 <?php
-
 /**
  * Plugin Name: Automator Sample Integration
+ * Description: Demonstrates how to build a custom Uncanny Automator App Integration.
+ * Version: 2.0.0
+ * Author: Uncanny Owl
+ * Author URI: https://www.uncannyowl.com
  */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	return;
+}
 
 add_action( 'automator_add_integration', 'sample_integration_load_files' );
 
+/**
+ * Load the integration files and bootstrap the integration.
+ *
+ * @return void
+ */
 function sample_integration_load_files() {
 
-	// If this class doesn't exist Uncanny Automator plugin is not enabled or needs to be updated.
-	if ( ! class_exists( '\Uncanny_Automator\Integration' ) ) {
+	// Bail if Uncanny Automator is not active or outdated.
+	if ( ! class_exists( '\Uncanny_Automator\App_Integrations\App_Integration' ) ) {
 		return;
 	}
 
-	require_once 'helpers/helpers.php';
-	$helpers = new Helpers();
+	$base_dir = __DIR__;
 
-	require_once 'sample-integration.php';
-	new Sample_Integration( $helpers );
+	// Core classes.
+	require_once $base_dir . '/helpers/sample-app-helpers.php';
+	require_once $base_dir . '/helpers/sample-api-caller.php';
+	require_once $base_dir . '/tokens/sample-tokens.php';
 
-	require_once 'settings/settings-sample.php';
-	new Sample_Integration_Settings( $helpers );
+	// Settings page.
+	require_once $base_dir . '/settings/sample-settings.php';
 
-	require_once 'actions/send-email-sample.php';
-	new Send_Email_Sample( $helpers );
+	// Actions.
+	require_once $base_dir . '/actions/send-email-sample.php';
 
-	require_once 'triggers/post-created-sample.php';
-	new Post_Created_Sample_Trigger( $helpers );
+	// Triggers.
+	require_once $base_dir . '/triggers/post-created-sample.php';
+	require_once $base_dir . '/triggers/anon-comment-submitted.php';
 
-	require_once 'triggers/anon-comment-submitted.php';
-	new Comment_Submitted_Sample( $helpers );
-
-	// Conditions require Automator Pro installed and active
+	// Conditions (require Automator Pro).
 	if ( class_exists( '\Uncanny_Automator_Pro\Action_Condition' ) ) {
-		require_once 'conditions/user-email-contains-text.php';
-		new User_Email_Contains_Text( $helpers );
+		require_once $base_dir . '/conditions/user-email-contains-text.php';
 	}
-	
-	// Register an ajax endpoint for the get posts field
-	add_action( 'wp_ajax_automator_sample_get_posts', array( $helpers, 'ajax_get_posts' ) );
 
+	// Integration entry point.
+	require_once $base_dir . '/sample-integration.php';
+
+	// Bootstrap via load.php.
+	require_once $base_dir . '/load.php';
 }
-

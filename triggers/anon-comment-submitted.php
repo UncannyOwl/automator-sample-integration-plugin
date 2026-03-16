@@ -1,153 +1,124 @@
 <?php
 
+namespace Uncanny_Automator\Integrations\Sample;
+
 /**
  * Class Comment_Submitted_Sample
+ *
+ * Demonstrates an anonymous App Trigger that fires when a comment is submitted.
+ * Anonymous triggers fire for any site visitor, including non-logged-in users.
+ * Only one anonymous trigger per "Everyone" recipe can be used.
+ *
+ * @method Sample_App_Helpers get_item_helpers()
+ * @property Sample_App_Helpers $helpers
+ * @property Sample_Api_Caller $api
  */
-class Comment_Submitted_Sample extends \Uncanny_Automator\Recipe\Trigger {
-
-	protected $helpers;
+class Comment_Submitted_Sample extends \Uncanny_Automator\Recipe\App_Trigger {
 
 	/**
-	 * This is an anonymous trigger that will fire even if no user is logged in.
-	 * Only one such trigger per anonymous (evreyone) recipe can be used.
+	 * Setup the trigger configuration.
+	 *
+	 * @return void
 	 */
 	protected function setup_trigger() {
 
-		$this->helpers = array_shift( $this->dependencies );
-
-		// Here we set the trigger type to anonymous so it can run for any site visitor even for non-logged-in
+		// Set as anonymous so it fires for non-logged-in visitors too.
 		$this->set_trigger_type( 'anonymous' );
+		$this->set_is_login_required( false );
 
 		$this->set_integration( 'SAMPLE_INTEGRATION' );
 		$this->set_trigger_code( 'COMMENT_SUBMITTED' );
 		$this->set_trigger_meta( 'POST' );
-		/* Translators: post */
-		$this->set_sentence( sprintf( esc_attr__( 'A comment is submitted to {{a post:%1$s}}', 'automator-sample' ), 'POST' ) );
-		/* Translators: post */
-		$this->set_readable_sentence( esc_attr__( 'A comment is submitted to {{a post}}', 'automator-sample' ) );
+
+		/* translators: %1$s: Post token */
+		$this->set_sentence(
+			sprintf(
+				esc_html_x( 'A comment is submitted on {{a post:%1$s}}', 'Sample Integration', 'uncanny-automator' ),
+				'POST'
+			)
+		);
+
+		$this->set_readable_sentence(
+			esc_html_x( 'A comment is submitted on {{a post}}', 'Sample Integration', 'uncanny-automator' )
+		);
 
 		$this->add_action( 'comment_post', 90, 3 );
 	}
 
+	/**
+	 * Define the trigger's form options.
+	 *
+	 * @return array
+	 */
 	public function options() {
-
-		$post_types_dropdown = array(
-			'input_type'      => 'select',
-			'option_code'     => 'POST_TYPE',
-			'label'           => __( 'Post type', 'automator-sample' ),
-			'required'        => true,
-			'options'         => $this->helpers->get_post_types(),
-		);
-
-		$posts = array(
-			'input_type'      => 'select',
-			'option_code'     => 'POST',
-			'label'           => __( 'Post', 'automator-sample' ),
-			'required'        => true,
-			'ajax'                  => array(
-				'endpoint'      => 'automator_sample_get_posts',
-				'event'         => 'parent_fields_change',
-				'listen_fields' => array( 'POST_TYPE' ),
-			),
-		);
-
 		return array(
-				$post_types_dropdown,
-				$posts
-			);
-	}	
+			$this->helpers->get_post_type_option_config( 'POST_TYPE' ),
+			$this->helpers->get_post_option_config( 'POST', 'POST_TYPE' ),
+		);
+	}
 
 	/**
+	 * Validate whether the trigger should fire.
+	 *
+	 * @param array $trigger  The trigger configuration including meta values.
+	 * @param array $hook_args The arguments passed by the WordPress hook.
+	 *
 	 * @return bool
 	 */
 	public function validate( $trigger, $hook_args ) {
 
-		// Make sure the trigger has some value selected in the options
 		if ( ! isset( $trigger['meta']['POST'] ) || ! isset( $trigger['meta']['POST_TYPE'] ) ) {
-			//Something is wrong, the trigger doesn't have the required option value.
 			return false;
 		}
 
-		// Get the dropdown value
 		$selected_post_type = $trigger['meta']['POST_TYPE'];
-		$selected_post = $trigger['meta']['POST'];
+		$selected_post      = $trigger['meta']['POST'];
 
-		// Parse the args from the wp_after_insert_post hook
-		$comment_id = array_shift( $hook_args );
-		$approved = array_shift( $hook_args );
-		$comment_data = array_shift( $hook_args );
+		list( $comment_id, $approved, $comment_data ) = $hook_args;
 
-		// If the post type selected in the trigger options doesn't match the post type being commented, bail.
-		if ( '-1' != $selected_post_type && $selected_post_type != get_post_type( $comment_data['comment_post_ID'] ) ) {
+		// Check post type match.
+		if ( '-1' !== $selected_post_type && $selected_post_type !== get_post_type( $comment_data['comment_post_ID'] ) ) {
 			return false;
 		}
 
-		// Make sure the post is being published and not updated or drafted
-		if ( '-1' != $selected_post && $selected_post != $comment_data['comment_post_ID'] ) {
+		// Check specific post match.
+		if ( '-1' !== $selected_post && (string) $selected_post !== (string) $comment_data['comment_post_ID'] ) {
 			return false;
 		}
-		// If all conditions were met, return true
+
 		return true;
 	}
 
 	/**
-	 * define_tokens
-	 * 
-	 * Alter this method if you want to add some additional tokens.
+	 * Define additional tokens for this trigger.
 	 *
-	 * @param  mixed $tokens
-	 * @param  mixed $trigger - options selected in the current recipe/trigger
+	 * @param array $trigger The trigger configuration.
+	 * @param array $tokens  Existing tokens.
+	 *
 	 * @return array
 	 */
 	public function define_tokens( $trigger, $tokens ) {
-
-		$tokens[] = array(
-			'tokenId'         => 'COMMENT_AUTHOR',
-			'tokenName'       => __( 'Comment Author', 'automator-sample' ),
-			'tokenType'       => 'text',
-		);
-
-		$tokens[] = array(
-			'tokenId'         => 'COMMENT_EMAIL',
-			'tokenName'       => __( 'Comment Email', 'automator-sample' ),
-			'tokenType'       => 'text',
-		);
-
-		$tokens[] = array(
-			'tokenId'         => 'COMMENT_TEXT',
-			'tokenName'       => __( 'Comment Text', 'automator-sample' ),
-			'tokenType'       => 'text',
-		);
-
-		return $tokens;
+		return array_merge( $tokens, Sample_Tokens::get_comment_token_definitions() );
 	}
-	
+
 	/**
-	 * hydrate_tokens
-	 * 
-	 * Here you need to pass the values for the trigger tokens.
-	 * Note that each token field also has a token that has to be populated in this method.
+	 * Hydrate token values when the trigger fires.
 	 *
-	 * @param  mixed $trigger
-	 * @param  mixed $hook_args
-	 * @return void
+	 * @param array $trigger  The trigger configuration.
+	 * @param array $hook_args The arguments passed by the WordPress hook.
+	 *
+	 * @return array
 	 */
 	public function hydrate_tokens( $trigger, $hook_args ) {
 
-		$comment_id = array_shift( $hook_args );
-		$approved = array_shift( $hook_args );
-		$comment_data = array_shift( $hook_args );
+		list( $comment_id, $approved, $comment_data ) = $hook_args;
 
-		$token_values = array(
-			'POST_TYPE' => get_post_type( $comment_data['comment_post_ID'] ),
-			'POST' => get_the_title( $comment_data['comment_post_ID'] ),
+		return array(
+			'POST_TYPE'      => get_post_type( $comment_data['comment_post_ID'] ),
+			'POST'           => get_the_title( $comment_data['comment_post_ID'] ),
 			'COMMENT_AUTHOR' => $comment_data['comment_author'],
-			'COMMENT_EMAIL' => $comment_data['comment_author_email'],
-			'COMMENT_TEXT' => $comment_data['comment_content'],
-
-		); 
-
-		return $token_values;
+			'COMMENT_EMAIL'  => $comment_data['comment_author_email'],
+			'COMMENT_TEXT'   => $comment_data['comment_content'],
+		);
 	}
-
 }
